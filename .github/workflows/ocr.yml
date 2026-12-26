@@ -1,1 +1,29 @@
-
+name: OCR
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  ocr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr
+          mkdir -p "$HOME/tess"
+          curl -fL -o "$HOME/tess/san.traineddata" https://github.com/tesseract-ocr/tessdata_best/raw/main/san.traineddata
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          find . -name '*.pdf' -print0 | while IFS= read -r -d '' f; do
+            out="${f%.pdf}.txt"
+            [ -f "$out" ] && continue
+            tmp=$(mktemp -d)
+            pdftoppm -r 300 -png "$f" "$tmp/p"
+            for p in "$tmp"/p*.png; do
+              tesseract "$p" stdout --tessdata-dir "$HOME/tess" -l san
+            done > "$out"
+            rm -rf "$tmp"
+            git add -- "$out"
+            git commit -m "OCR: $out"
+            git push
+          done
